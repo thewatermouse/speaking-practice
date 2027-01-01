@@ -32,7 +32,7 @@ function makeTiles(){const T=$('tiles');T.textContent='';tiles=[];if(!R.def.call
   const ps=R.crowd.people.map((p,i)=>({p,i})).filter(o=>o.p.here).sort((a,b)=>a.p.rank-b.p.rank);
   for(const{p,i}of ps){const d=document.createElement('div'),s=document.createElement('span');d.className='tile'+(p.off?' off':'');s.textContent=NAMES[i];if(p.off){const b=document.createElement('b');b.textContent=NAMES[i].slice(0,2);d.append(b)}d.append(s);T.append(d);tiles.push({d,i,p})}
   self_(T)}
-const cast=()=>R.def.call?CLIPS.filter(c=>!c.moods||c.moods.includes(S.mood)):[];
+const cast=()=>{if(!R.def.call)return[];const fits=c=>!c.moods||c.moods.includes(S.mood);return[...CLIPS.filter(fits),...CLIPS.filter(c=>!fits(c))]};
 const heads=()=>R.def.call&&cast().length?Math.min(cast().length,R.cap[S.size]):R.crowd.count; // how many people are here
 function self_(T){const me=document.createElement('div'),s=document.createElement('span');me.className='tile me';s.textContent='You';if(video)me.append(video);else{const b=document.createElement('b');b.textContent='You';me.append(b)}me.append(s);T.append(me);if(video)video.play().catch(()=>{});tiles.push({d:me,me:true});layout()}
 function layout(){if(!R||!R.def.call||!W)return;const live=view=='live',n=tiles.length,g=8,side=live&&W>760&&!$('card').hidden||live&&W>760&&!$('question').hidden?330:0,low=live&&W<=760&&!($('card').hidden&&$('question').hidden)?H*.25:0,top=live?58:12,bot=(live?(W<520?124:76):12)+low,aw=W-20-side,ah=H-top-bot;let best={a:0};
