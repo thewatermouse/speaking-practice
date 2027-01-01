@@ -48,7 +48,9 @@ body[data-room=call] #question{left:auto;translate:none;right:10px;top:58px;widt
 @media(max-width:519px){#card,body[data-room=call] :is(#card,#question){bottom:124px}}
 #tiles{position:absolute;inset:0;pointer-events:none}.tile{position:absolute;border-radius:12px;box-shadow:0 0 0 7px var(--ink);overflow:visible}.tile span{position:absolute;left:8px;bottom:8px;background:rgb(22 32 46/.75);color:#fff;border-radius:6px;padding:2px 8px;font-size:13px;line-height:1.4;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.talk{outline:3px solid var(--hot);outline-offset:0}.tile.off,.tile.me{background:#2c3a4c}.tile.off{display:grid;place-items:center}.tile b{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#8fa6b8;color:var(--ink);font-size:22px;position:absolute;inset:0;margin:auto}
-.tile video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);border-radius:12px;display:block}
+.tile.real{background:#2c3a4c}.tile video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);border-radius:12px;display:block}
+
+.tile.real video{transform:none}
 #react{position:absolute;inset:0;pointer-events:none;overflow:hidden}#react span{position:absolute;bottom:12%;font-size:34px;animation:up 3.4s ease-out forwards}@keyframes up{0%{opacity:0;transform:translateY(20px)}15%{opacity:1}100%{opacity:0;transform:translateY(-46vh)}}
 @media(max-width:860px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:36% minmax(0,1fr)}body[data-view=live]{grid-template-rows:minmax(0,1fr)}#panel{padding:22px 18px 0}h1{font-size:32px}#ctl button{padding:10px 13px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){#react span{animation-duration:.01s}*{transition:none!important}}

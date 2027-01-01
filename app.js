@@ -28,9 +28,13 @@ function place(k){ // k runs 0 to 1 from the door to the lectern
 
 // ---------- the call grid
 function makeTiles(){const T=$('tiles');T.textContent='';tiles=[];if(!R.def.call){if(video)video.remove();return}
+  if(cast().length){const list=cast().slice(0,R.cap[S.size]);R.crowd.setCount(0);list.forEach((c,i)=>{const d=document.createElement('div'),s=document.createElement('span'),v=document.createElement('video');d.className='tile real';s.textContent=c.name;v.muted=v.loop=v.playsInline=v.autoplay=true;v.preload='auto';v.src='clips/'+c.f;v.style.objectPosition=(c.x??50)+'% 30%';v.addEventListener('loadedmetadata',()=>{v.currentTime=Math.random()*v.duration*.8;v.play().catch(()=>{})},{once:true});d.append(v,s);T.append(d);tiles.push({d,i,real:c})});self_(T);return}
   const ps=R.crowd.people.map((p,i)=>({p,i})).filter(o=>o.p.here).sort((a,b)=>a.p.rank-b.p.rank);
   for(const{p,i}of ps){const d=document.createElement('div'),s=document.createElement('span');d.className='tile'+(p.off?' off':'');s.textContent=NAMES[i];if(p.off){const b=document.createElement('b');b.textContent=NAMES[i].slice(0,2);d.append(b)}d.append(s);T.append(d);tiles.push({d,i,p})}
-  const me=document.createElement('div'),s=document.createElement('span');me.className='tile me';s.textContent='You';if(video)me.append(video);else{const b=document.createElement('b');b.textContent='You';me.append(b)}me.append(s);T.append(me);if(video)video.play().catch(()=>{});tiles.push({d:me,me:true});layout()}
+  self_(T)}
+const cast=()=>R.def.call?CLIPS.filter(c=>!c.moods||c.moods.includes(S.mood)):[];
+const heads=()=>R.def.call&&cast().length?Math.min(cast().length,R.cap[S.size]):R.crowd.count; // how many people are here
+function self_(T){const me=document.createElement('div'),s=document.createElement('span');me.className='tile me';s.textContent='You';if(video)me.append(video);else{const b=document.createElement('b');b.textContent='You';me.append(b)}me.append(s);T.append(me);if(video)video.play().catch(()=>{});tiles.push({d:me,me:true});layout()}
 function layout(){if(!R||!R.def.call||!W)return;const live=view=='live',n=tiles.length,g=8,side=live&&W>760&&!$('card').hidden||live&&W>760&&!$('question').hidden?330:0,low=live&&W<=760&&!($('card').hidden&&$('question').hidden)?H*.25:0,top=live?58:12,bot=(live?(W<520?124:76):12)+low,aw=W-20-side,ah=H-top-bot;let best={a:0};
   for(let c=1;c<=n;c++){const r=Math.ceil(n/c);let w=(aw-g*(c-1))/c,h=(ah-g*(r-1))/r;const q=Math.min(1.78,Math.max(W<520?.8:1.25,w/h));if(w/h>q)w=h*q;else h=w/q;if(w*h>best.a)best={a:w*h,c,r,w,h}}
   const{c,r,w,h}=best,y0=top+(ah-(h*r+g*(r-1)))/2;
@@ -49,7 +53,7 @@ gl.setAnimationLoop(ms=>{if(!R||!W)return;const dt=Math.min(.1,(ms-last)/1000||.
   // shadows barely move, so refresh them a few times a second
   gl.shadowMap.autoUpdate=false;if((shT-=dt)<0){gl.shadowMap.needsUpdate=true;shT=inXR?.25:.08}
   if(R.def.call){gl.setScissorTest(false);gl.setViewport(0,0,W,H);gl.setClearColor('#16202e');gl.clear();const bg=scene.background;scene.background=null;gl.setScissorTest(true);
-    for(const q of tiles)if(!q.me&&!q.p.off){const y=H-q.y-q.h;gl.setViewport(q.x,y,q.w,q.h);gl.setScissor(q.x,y,q.w,q.h);tcam.aspect=q.w/q.h;tcam.fov=q.w/q.h<1.2?42:36;tcam.updateProjectionMatrix();tcam.position.copy(R.cams[q.i]);tcam.rotation.set(-.03,0,0);gl.render(scene,tcam)}
+    for(const q of tiles)if(!q.me&&!q.real&&!q.p.off){const y=H-q.y-q.h;gl.setViewport(q.x,y,q.w,q.h);gl.setScissor(q.x,y,q.w,q.h);tcam.aspect=q.w/q.h;tcam.fov=q.w/q.h<1.2?42:36;tcam.updateProjectionMatrix();tcam.position.copy(R.cams[q.i]);tcam.rotation.set(-.03,0,0);gl.render(scene,tcam)}
     gl.setScissorTest(false);scene.background=bg}
   else{gl.setViewport(0,0,W,H);gl.render(scene,cam)}});
 
@@ -65,34 +69,34 @@ async function start(vr){start.vr=!!vr;save();Sound.start();
   let session=null;if(vr)try{session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']})}catch{$('permNote').textContent='The headset did not start. Put it on and try again.';return}
   $('enter').disabled=true;await devices();$('enter').disabled=false;
   round={state:'enter',t:0,walk:0,quiet:0,steps:0,asked:[],before:S.before,over:false};$('card').textContent=S.notes;$('goal').textContent=mmss(S.min*60);$('clock').textContent='0:00';$('bar').firstElementChild.style.width=0;
-  $('question').hidden=true;$('breath').hidden=true;look.tx=0;look.ty=-.07;apply();R.crowd.lower();R.crowd.setPhase('chat');$('bAsk').hidden=!R.crowd.count;
+  $('question').hidden=true;$('breath').hidden=true;look.tx=0;look.ty=-.07;apply();R.crowd.lower();R.crowd.setPhase('chat');$('bAsk').hidden=!heads();
   setView('live');notes();if(session)await beginVR(session);else if(calm||R.def.call)round.walk=.6;
-  Sound.murmur(R.crowd.count?Math.min(.5,(R.def.call?.06:.13)+R.crowd.count*.004):0);hint(R.def.call?'People are joining…':'',3)}
+  Sound.murmur(heads()?Math.min(.5,(R.def.call?.06:.13)+heads()*.004):0);hint(R.def.call?'People are joining…':'',3)}
 const notes=()=>{$('card').hidden=$('bNotes').getAttribute('aria-pressed')!='true'||!S.notes.trim()||round?.state=='enter';layout()};
 function flow(dt){if(!round||view!='live')return;const r=round;if(body.dataset.state!=r.state)body.dataset.state=r.state;
   if(r.state=='enter'){r.walk+=dt/(R.def.call||xr?3:5);const k=Math.min(1,r.walk);if(!R.def.call&&!xr)place(calm?1:k);
     if(!R.def.call&&!xr&&!calm&&k<.95&&Math.floor(k*9)>r.steps){r.steps++;Sound.step()}
     if(k>.72&&!r.hush){r.hush=1;R.crowd.setPhase('listen');Sound.murmur(0)}
-    if(r.walk>1.18){r.state='talk';place(1);notes();hint(R.crowd.count?'Take your time. Start when you are ready.':'The room is all yours. Start when you are ready.')}return}
+    if(r.walk>1.18){r.state='talk';place(1);notes();hint(heads()?'Take your time. Start when you are ready.':'The room is all yours. Start when you are ready.')}return}
   if(r.state=='bow'){if((r.bow-=dt)<0)finish();return}
   if(r.state!='talk')return;
   r.t+=dt;$('clock').textContent=mmss(r.t);$('bar').firstElementChild.style.width=Math.min(100,r.t/(S.min*60)*100)+'%';
   if(r.t>S.min*60&&!r.over){r.over=true;hint('That is your time. Finish whenever you like.',6)}
   if(Mic.live){Mic.read();const talk=Mic.talking();tiles.at(-1)?.d.classList.toggle('talk',talk&&R.def.call);
     if(talk){if(r.quiet>2.5&&S.mood!='restless')R.crowd.people.forEach(p=>{if(Math.random()<.5){p.look='you';p.next=rand(2,6)}});r.quiet=0}else if((r.quiet+=dt)>9&&!$('hint').classList.contains('on')&&$('question').hidden){r.quiet=-16;hint('A pause is fine. Pick it up wherever you like.')}}
-  if((r.noise=(r.noise??6)-dt)<0){r.noise=S.mood=='restless'?rand(3,9):rand(9,22);if(R.crowd.count>2&&!R.def.call)Math.random()<.5?Sound.cough():Sound.creak()}
-  if(r.lastM!==S.mood){r.lastM=S.mood;Sound.murmur(S.mood=='restless'&&!R.def.call&&R.crowd.count>5?.07:0)}}
-function ask(){if(!round||round.state!='talk'||!$('question').hidden)return;if(!R.crowd.raise())return;let i=R.crowd.asker;
-  if(R.crowd.people[i].off){const v=R.crowd.people.findIndex(p=>p.here&&!p.off);R.crowd.asker=i=v}
+  if((r.noise=(r.noise??6)-dt)<0){r.noise=S.mood=='restless'?rand(3,9):rand(9,22);if(heads()>2&&!R.def.call)Math.random()<.5?Sound.cough():Sound.creak()}
+  if(r.lastM!==S.mood){r.lastM=S.mood;Sound.murmur(S.mood=='restless'&&!R.def.call&&heads()>5?.07:0)}}
+function ask(){if(!round||round.state!='talk'||!$('question').hidden)return;let i;if(cast().length)i=Math.random()*heads()|0;else{if(!R.crowd.raise())return;i=R.crowd.asker}
+  if(!cast().length&&R.crowd.people[i].off){const v=R.crowd.people.findIndex(p=>p.here&&!p.off);R.crowd.asker=i=v}
   const all=QS[R.id],left=all.filter(q=>!round.asked.includes(q)),q=pick(left.length?left:all);round.asked.push(q);round.q=q;
-  const here=round;setTimeout(()=>{if(round!=here||round.state!='talk')return;$('qwho').textContent=R.def.call?NAMES[i]+' asks':R.id=='press'?'A reporter asks':'Someone asks';$('qtext').textContent=q;$('question').hidden=false;layout();tiles.find(t=>t.i==i)?.d.classList.add('talk');drawDesk();say(q)},R.def.call?500:1300)}
+  const here=round;setTimeout(()=>{if(round!=here||round.state!='talk')return;$('qwho').textContent=R.def.call?(cast()[i]?.name||NAMES[i])+' asks':R.id=='press'?'A reporter asks':'Someone asks';$('qtext').textContent=q;$('question').hidden=false;layout();tiles.find(t=>t.i==i)?.d.classList.add('talk');drawDesk();say(q)},R.def.call?500:1300)}
 function say(q){if(!Sound.on)return;if(tts){tts.speak(q,{language:'en',voice:pick(['airy','buttery','glassy','rounded'])}).catch(()=>{});return}
   try{const u=new SpeechSynthesisUtterance(q);u.lang='en-US';speechSynthesis.cancel();speechSynthesis.speak(u)}catch{}}
 const hush=()=>{try{tts?.stop();speechSynthesis.cancel()}catch{}};
 function answered(){$('question').hidden=true;layout();if(round)round.q=null;hush();R.crowd.lower();tiles.forEach(t=>t.d.classList.remove('talk'));drawDesk()}
 function pause(){if(round?.state!='talk')return;round.state='pause';$('breath').hidden=false;hush();drawDesk();const ring=$('ring');let inn=true;const go=()=>{$('btext').textContent=inn?'Breathe in':'Breathe out';if(!calm)ring.animate([{transform:`scale(${inn?.6:1.15})`},{transform:`scale(${inn?1.15:.6})`}],{duration:inn?4000:6000,easing:'ease-in-out',fill:'forwards'});pause.t=setTimeout(()=>{inn=!inn;go()},inn?4000:6000)};go();if(!xr)$('bBack').focus()}
 function resume(){clearTimeout(pause.t);$('breath').hidden=true;if(round)round.state='talk';drawDesk()}
-function end(){if(!round||round.state!='talk')return;answered();round.state='bow';const n=R.crowd.count;round.bow=n?4.6:.6;$('card').hidden=true;layout();hint(n?'':'Done.');Sound.murmur(0);R.crowd.setPhase('clap');
+function end(){if(!round||round.state!='talk')return;answered();round.state='bow';const n=heads();round.bow=n?4.6:.6;$('card').hidden=true;layout();hint(n?'':'Done.');Sound.murmur(0);R.crowd.setPhase('clap');
   if(R.def.call){Sound.clap(Math.min(n,3),.8);if(!calm)for(let i=0;i<Math.min(16,4+n);i++)setTimeout(()=>{const s=document.createElement('span');s.textContent=pick(['👏','👏','❤️','👍']);s.style.left=rand(12,84)+'%';$('react').append(s);setTimeout(()=>s.remove(),3500)},i*170)}
   else Sound.clap(n,S.mood=='restless'?.75:1);drawDesk()}
 function finish(){const r=round;round=null;if(xr)xr.end().catch(()=>{});closeDevices();R.crowd.setPhase('listen');
@@ -120,7 +124,7 @@ function drawDesk(){if(!xr)return;const x=desk.x,r=round;x.fillStyle='#fff';x.fi
   const p=r?.state=='pause',head=p?'Breathe in for 4, out for 6.':r?.q?r.q:null;x.font='600 34px Figtree,sans-serif';x.fillText(`${mmss(r?.t||0)} of ${mmss(S.min*60)}`,30,24);
   let y=84;if(head){x.font='700 44px Figtree,sans-serif';for(const l of wrap(x,head,960)){x.fillText(l,30,y);y+=54}y+=8}
   x.font='500 38px Figtree,sans-serif';for(const l of wrap(x,S.notes,960)){if(y>455)break;x.fillText(l,30,y);y+=l.trim()?48:20}
-  for(const[k,bx]of BTN){if(k=='ask'&&!R.crowd.count)continue;x.fillStyle=k==desk.hot?'#16202e':k=='end'?'#ff7355':'#e3e8ed';x.beginPath();x.roundRect(bx,520,304,96,16);x.fill();x.fillStyle=k==desk.hot?'#fff':'#16202e';x.font='600 36px Figtree,sans-serif';x.textAlign='center';x.fillText(k=='pause'?(p?'Carry on':'Take a breath'):k=='ask'?(r?.q?'Answered':'Question'):'Finish',bx+152,550);x.textAlign='left'}desk.tex.needsUpdate=true}
+  for(const[k,bx]of BTN){if(k=='ask'&&!heads())continue;x.fillStyle=k==desk.hot?'#16202e':k=='end'?'#ff7355':'#e3e8ed';x.beginPath();x.roundRect(bx,520,304,96,16);x.fill();x.fillStyle=k==desk.hot?'#fff':'#16202e';x.font='600 36px Figtree,sans-serif';x.textAlign='center';x.fillText(k=='pause'?(p?'Carry on':'Take a breath'):k=='ask'?(r?.q?'Answered':'Question'):'Finish',bx+152,550);x.textAlign='left'}desk.tex.needsUpdate=true}
 function hit(h){if(!desk.mesh.visible)return null;h.updateMatrixWorld();ray.ray.origin.setFromMatrixPosition(h.matrixWorld);ray.ray.direction.set(0,0,-1).transformDirection(h.matrixWorld);const q=ray.intersectObject(desk.mesh)[0];if(!q)return null;const u=q.uv.x*1024,v=(1-q.uv.y)*640;return v>500?BTN.find(([k,x])=>u>x&&u<x+304)?.[0]:null}
 function press(b){if(b=='pause')round?.state=='pause'?resume():pause();if(b=='ask')round?.q?answered():ask();if(b=='end'){if(round?.state=='pause')resume();end()}drawDesk()}
 async function beginVR(s){xr=s;desk.up=0;s.addEventListener('end',()=>{xr=null;desk.mesh.visible=desk.veil.visible=false;hands.forEach(h=>h.line.visible=false);rig.position.set(0,0,0);desk.tip=0;
