@@ -17,6 +17,7 @@ const Sound={ctx:null,on:true,voices:[],
   for(const v of this.voices){if((v.left-=this.acc)<0){v.talk=!v.talk;v.left=rand(.8,4)}v.g.gain.setTargetAtTime(v.talk&&Math.random()<.78?rand(.3,1):0,t,.035);v.f1.frequency.setTargetAtTime(v.base*rand(.8,1.35),t,.05)}this.acc=0},
  burst(f,q,gain,len,when=0,pan=rand(-.7,.7)){if(!this.ctx)return;const c=this.ctx,t=c.currentTime+when,s=c.createBufferSource(),b=c.createBiquadFilter(),g=c.createGain();s.buffer=this.noise;b.type='bandpass';b.frequency.value=f;b.Q.value=q;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(gain,t+.006);g.gain.exponentialRampToValueAtTime(.0004,t+len);s.connect(b).connect(g);if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=pan;g.connect(p).connect(this.dry)}else g.connect(this.dry);s.start(t,Math.random()*2);s.stop(t+len+.05)},
+ join(v=1){if(!this.ctx)return;const c=this.ctx,t=c.currentTime;[[660,0],[880,.09]].forEach(([f,d])=>{const q=c.createOscillator(),g=c.createGain();q.type='sine';q.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.045*v,t+d+.01);g.gain.exponentialRampToValueAtTime(.0003,t+d+.22);q.connect(g).connect(this.out);q.start(t+d);q.stop(t+d+.25)})},
  step(){this.burst(130,1.2,.5,.11,0,0);this.burst(900,1,.05,.05,.01,0)},
  cough(){const p=rand(-.8,.8);this.burst(620,1.4,.16,.16,0,p);this.burst(500,1.4,.12,.2,.26,p)},
  creak(){const p=rand(-.8,.8);for(let i=0;i<4;i++)this.burst(rand(300,520),9,.07,.06,i*.06,p)},
