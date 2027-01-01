@@ -1,5 +1,7 @@
-# Speaking practice rooms (prototype)
+# BEAT: Before Every Awful Talk (prototype)
 Static site, no build step: index.html, style.css, app.js (flow, headset mode), people.js (audience), rooms.js (scenes), sound.js (sound, microphone level). three.js 0.160 and the Figtree font are in vendor/; nothing loads from other sites.
 Headset mode needs the folder served over https at its own address and opened in the headset's browser; it cannot start inside a claude.ai page. Tested only with an emulated Quest 3.
 
 Hosting: GitHub Pages from the main branch root. CNAME holds the address; the DNS record is CNAME practice -> thewatermouse.github.io. index.html asks search engines not to list it (noindex): remove that line at launch.
+
+The product name is a working name (no trademark check yet). It appears only in index.html (title and first heading) and in this file.
