@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speaking practice rooms</title>
+<meta name="claude:search" content="A public speaking practice simulator. Pick a simulated video call, classroom, theater or press conference, choose how many people attend and how they react, then speak in front of an animated 3D audience and rate your nerves before and after each round. White setup panel beside a live 3D scene. Also known as a virtual audience, speech rehearsal or stage fright trainer.">
+<meta name="description" content="Practice a talk in front of a simulated audience: a video call, a classroom, a theater or a press conference. Nothing is scored or recorded.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css"></head><body data-view="setup">
+<main id="stage" aria-label="The room"><canvas id="c"></canvas><div id="tiles"></div><div id="react" aria-hidden="true"></div>
+  <p id="load">Opening the room…</p>
+  <div id="top"><span id="clock">0:00</span><div id="bar"><i></i></div><span id="goal">2:00</span></div>
+  <p id="hint" role="status"></p>
+  <div id="question" hidden><small id="qwho"></small><p id="qtext"></p><button id="qdone">Done answering</button></div>
+  <div id="card" hidden></div>
+  <nav id="ctl"><button id="bNotes" aria-pressed="true">Notes</button><button id="bPause">Take a breath</button><button id="bAsk">Take a question</button><button id="bMute" aria-pressed="false">Mute room</button><button id="bEnd" class="go">Finish</button></nav>
+  <div id="breath" hidden><div id="ring"></div><p id="btext">Breathe in</p><span>They'll wait. Nobody minds.</span><div><button id="bBack" class="go">Carry on</button><button id="bLeave">Leave the room</button></div></div>
+</main>
+<aside id="panel">
+ <form id="setup">
+  <h1>Practice speaking</h1>
+  <p>Nobody here is real, and nothing is scored. Say it, then say it again.</p>
+  <fieldset><legend>Where</legend><div id="rooms" class="opts rooms"></div><p class="note" id="roomNote"></p></fieldset>
+  <fieldset><legend>How many people</legend><div id="sizes" class="opts four"></div></fieldset>
+  <fieldset><legend>How they react</legend><div id="moods" class="opts three"></div></fieldset>
+  <fieldset><legend>How long</legend><div id="mins" class="opts four"></div></fieldset>
+  <label class="lab" for="notes">What you'll say</label>
+  <textarea id="notes" rows="4" placeholder="Paste your speech or a few reminders. They stay in view while you speak."></textarea>
+  <button type="button" id="topic" class="link">Give me an easy topic</button>
+  <label class="tog"><input type="checkbox" id="useMic"><span>Let them hear me<small>They respond when you talk. Your voice is never recorded or sent.</small></span></label>
+  <label class="tog" id="camRow"><input type="checkbox" id="useCam"><span>Show my camera<small>You see yourself, as on a real call. The picture stays on this device.</small></span></label>
+  <p class="note" id="permNote" role="status"></p>
+  <label class="lab" for="before">How nervous do you feel right now? <output id="beforeV"></output></label>
+  <input type="range" id="before" min="0" max="10" step="1"><div class="ends"><span>Calm</span><span>Very nervous</span></div>
+  <div class="act"><button class="go" id="enter">Walk in</button><button type="button" class="go" id="enterVR" hidden>Walk in with headset</button></div>
+ </form>
+ <section id="done" hidden>
+  <h1 id="doneT">You did it</h1><p id="doneP"></p>
+  <label class="lab" for="after">How nervous do you feel now? <output id="afterV"></output></label>
+  <input type="range" id="after" min="0" max="10" step="1"><div class="ends"><span>Calm</span><span>Very nervous</span></div>
+  <div class="act"><button class="go" id="again">Go again</button><button id="step"></button><button id="change">Change the setup</button></div>
+  <h2>Your rounds</h2><p class="note">Nerves before and after, from 0 to 10. Kept in this browser only.</p><div id="log"></div>
+  <button class="link" id="wipe">Clear my rounds</button>
+ </section>
+</aside>
+<script src="vendor/three-0.160.0.min.js"></script>
+<script src="people.js"></script><script src="rooms.js"></script><script src="sound.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,158 @@
+{const $=i=>document.getElementById(i),body=document.body,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('speak.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('speak.'+k,JSON.stringify(v))}catch{}}};
+const SIZE=['Empty','A few','Half full','Full'],CSIZE=['One person','Three','Eight','Fifteen'],MOOD={warm:'Friendly',neutral:'Neutral',restless:'Distracted'};
+const NAMES=['Maya','Tom','Priya','Luis','Hannah','Kofi','Yuki','Elena','Sam','Nadia','Ben','Aisha','Marco','Ines','Jo'];
+const TOPICS=['Your favorite meal\n\n• What it is and where you first had it\n• How it is made\n• Who you would cook it for','A place you would go back to\n\n• Where it is\n• One thing you saw there\n• Why it stayed with you','Something you are good at\n\n• How you got started\n• The part people get wrong\n• One tip for a beginner','What you do for a living, explained to a ten-year-old\n\n• What you do all day\n• Who it helps\n• The best bit','A small thing that makes your day better\n\n• What it is\n• When you started\n• Why others should try it','A film or book you recommend\n\n• What it is about, without spoilers\n• Your favorite moment\n• Who would love it'];
+const QS={classroom:['Can you give us an example?','What was the hardest part for you?','How did you get interested in this?','Could you explain that last bit again?'],
+ press:['What is the one thing you want people to take away from this?','Why now?','What happens next?','What would you say to people who disagree with you?'],
+ theater:['What inspired you to talk about this?','What surprised you most along the way?','Where should someone start if they want to learn more?'],
+ call:['Sorry, could you go over that last point once more?','How would this work in practice?','What do you need from us?','What would you do first?']};
+let S={room:'call',size:1,mood:'warm',min:2,notes:'',mic:false,cam:false,before:5,...store.get('setup',{})};if(!ROOMS[S.room])S.room='call';
+let log=store.get('rounds',[]),view='setup',R=null,tele=null,xr=null,round=null,tts=null,video=null;
+const save=()=>store.set('setup',S),mmss=s=>(s/60|0)+':'+String(s%60|0).padStart(2,'0'),sizes=()=>S.room=='call'?CSIZE:SIZE;
+
+// ---------- renderer
+let gl;try{gl=new THREE.WebGLRenderer({canvas:$('c'),antialias:true})}catch{$('load').textContent='This browser cannot show 3D. Try a recent Chrome, Edge, Safari or the browser in your headset.';throw 0}
+gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;gl.toneMapping=THREE.ACESFilmicToneMapping;gl.xr.enabled=true;gl.xr.setReferenceSpaceType('local-floor');
+let ratio=Math.min(devicePixelRatio||1,1.75);gl.setPixelRatio(ratio);
+const scene=new THREE.Scene(),rig=new THREE.Group(),cam=new THREE.PerspectiveCamera(52,1,.05,80),tcam=new THREE.PerspectiveCamera(37,1.6,.05,12),eye=new THREE.Vector3();rig.add(cam);scene.add(rig);cam.rotation.order='YXZ';
+const stage=$('stage');let W=0,H=0,look={x:0,y:-.07,tx:0,ty:-.07},tiles=[];
+function size(){W=stage.clientWidth;H=stage.clientHeight;if(!gl.xr.isPresenting)gl.setSize(W,H,false);cam.aspect=W/H;cam.fov=W/H<.8?66:52;cam.updateProjectionMatrix();layout()}
+const ro=new ResizeObserver(size);ro.observe(stage);
+
+function open(id){body.dataset.room=id;if(R)R.dispose();R=Rooms.load(scene,id);R.id=id;R.cap=R.def.sizes.map(n=>Math.min(n,Math.round(R.seats.length*.97)));gl.toneMappingExposure=R.exposure;Sound.room(R.def.reverb);gl.shadowMap.needsUpdate=true;apply();R.crowd.setPhase('listen');place(1);$('load').hidden=true}
+function apply(){R.crowd.setCount(R.cap[S.size]);R.crowd.setMood(S.mood);
+  if(R.def.call)R.crowd.people.forEach(p=>p.off=S.mood=='restless'&&p.rank%4==2||S.mood=='neutral'&&p.rank%7==5);makeTiles()}
+function place(k){ // k runs 0 to 1 from the door to the lectern
+  const[a,b]=[R.from,R.eye],e=k*k*(3-2*k);cam.position.set(a[0]+(b[0]-a[0])*e,a[1]+(k<1&&k>0?Math.abs(Math.sin(k*13))*.028:0),a[2]+(b[2]-a[2])*e);look.walk=(1-Math.min(1,Math.max(0,(k-.45)/.55)))*(k<1?1:0)}
+
+// ---------- the call grid
+function makeTiles(){const T=$('tiles');T.textContent='';tiles=[];if(!R.def.call){if(video)video.remove();return}
+  const ps=R.crowd.people.map((p,i)=>({p,i})).filter(o=>o.p.here).sort((a,b)=>a.p.rank-b.p.rank);
+  for(const{p,i}of ps){const d=document.createElement('div'),s=document.createElement('span');d.className='tile'+(p.off?' off':'');s.textContent=NAMES[i];if(p.off){const b=document.createElement('b');b.textContent=NAMES[i].slice(0,2);d.append(b)}d.append(s);T.append(d);tiles.push({d,i,p})}
+  const me=document.createElement('div'),s=document.createElement('span');me.className='tile me';s.textContent='You';if(video)me.append(video);else{const b=document.createElement('b');b.textContent='You';me.append(b)}me.append(s);T.append(me);if(video)video.play().catch(()=>{});tiles.push({d:me,me:true});layout()}
+function layout(){if(!R||!R.def.call||!W)return;const live=view=='live',n=tiles.length,g=8,side=live&&W>760&&!$('card').hidden||live&&W>760&&!$('question').hidden?330:0,low=live&&W<=760&&!($('card').hidden&&$('question').hidden)?H*.25:0,top=live?58:12,bot=(live?(W<520?124:76):12)+low,aw=W-20-side,ah=H-top-bot;let best={a:0};
+  for(let c=1;c<=n;c++){const r=Math.ceil(n/c);let w=(aw-g*(c-1))/c,h=(ah-g*(r-1))/r;const q=Math.min(1.78,Math.max(W<520?.8:1.25,w/h));if(w/h>q)w=h*q;else h=w/q;if(w*h>best.a)best={a:w*h,c,r,w,h}}
+  const{c,r,w,h}=best,y0=top+(ah-(h*r+g*(r-1)))/2;
+  tiles.forEach((t,i)=>{const row=i/c|0,inRow=row==r-1?n-c*(r-1):c,x0=(W-side-(w*inRow+g*(inRow-1)))/2;t.x=x0+(i%c)*(w+g);t.y=y0+row*(h+g);t.w=w;t.h=h;Object.assign(t.d.style,{left:t.x+'px',top:t.y+'px',width:w+'px',height:h+'px'})})}
+
+// ---------- one frame
+let last=0,slow=0,frames=0,shT=0;
+gl.setAnimationLoop(ms=>{if(!R||!W)return;const dt=Math.min(.1,(ms-last)/1000||.016),t=ms/1000;last=ms;const inXR=gl.xr.isPresenting;
+  if(!inXR&&!document.hidden&&frames++>40&&(slow+=(dt-slow)*.03)>.04&&ratio>.8){ratio=Math.max(.8,ratio*.75);gl.setPixelRatio(ratio);size();slow=0;frames=0}
+  flow(dt);
+  look.x+=(look.tx-look.x)*(1-Math.exp(-dt*10));look.y+=(look.ty-look.y)*(1-Math.exp(-dt*10));
+  if(!inXR){const sway=view=='live'||calm?0:Math.sin(t*.16)*.1;cam.rotation.set(look.y,look.x+sway+(look.walk||0)*1.15*Math.sign(R.from[0]),0)}
+  else vrFrame(dt);
+  cam.getWorldPosition(eye);R.crowd.update(dt,t,eye);
+  R.update?.(t,dt,{crowd:R.crowd,flash:!calm&&R.crowd.count>0&&(view!='live'||round?.state=='talk'),onFlash(){if(view=='live')Sound.shutter()}});Sound.update(dt);
+  // shadows barely move, so refresh them a few times a second
+  gl.shadowMap.autoUpdate=false;if((shT-=dt)<0){gl.shadowMap.needsUpdate=true;shT=inXR?.25:.08}
+  if(R.def.call){gl.setScissorTest(false);gl.setViewport(0,0,W,H);gl.setClearColor('#16202e');gl.clear();const bg=scene.background;scene.background=null;gl.setScissorTest(true);
+    for(const q of tiles)if(!q.me&&!q.p.off){const y=H-q.y-q.h;gl.setViewport(q.x,y,q.w,q.h);gl.setScissor(q.x,y,q.w,q.h);tcam.aspect=q.w/q.h;tcam.fov=q.w/q.h<1.2?42:36;tcam.updateProjectionMatrix();tcam.position.copy(R.cams[q.i]);tcam.rotation.set(-.03,0,0);gl.render(scene,tcam)}
+    gl.setScissorTest(false);scene.background=bg}
+  else{gl.setViewport(0,0,W,H);gl.render(scene,cam)}});
+
+// ---------- a round of practice
+const hint=(s,sec=4)=>{$('hint').textContent=s;$('hint').classList.toggle('on',!!s);clearTimeout(hint.t);if(s)hint.t=setTimeout(()=>$('hint').classList.remove('on'),sec*1000)};
+const setView=v=>{view=v;body.dataset.view=v;$('setup').hidden=v!='setup';$('done').hidden=v!='done';size()};
+async function devices(){ // asked for only after a click; the round goes on without them
+  const no=[];if(S.mic&&!Mic.live)try{await Mic.open()}catch{no.push('microphone')}
+  if(S.room=='call'&&S.cam&&!video)try{const st=await navigator.mediaDevices.getUserMedia({video:{width:640}});video=document.createElement('video');video.muted=video.playsInline=true;video.srcObject=st;makeTiles()}catch{no.push('camera')}
+  $('permNote').textContent=no.length?`The ${no.join(' and ')} isn't available here. You can practice without it.`:'';return no}
+function closeDevices(){Mic.close();if(video){video.srcObject.getTracks().forEach(t=>t.stop());video.remove();video=null}}
+async function start(vr){start.vr=!!vr;save();Sound.start();
+  let session=null;if(vr)try{session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']})}catch{$('permNote').textContent='The headset did not start. Put it on and try again.';return}
+  $('enter').disabled=true;await devices();$('enter').disabled=false;
+  round={state:'enter',t:0,walk:0,quiet:0,steps:0,asked:[],before:S.before,over:false};$('card').textContent=S.notes;$('goal').textContent=mmss(S.min*60);$('clock').textContent='0:00';$('bar').firstElementChild.style.width=0;
+  $('question').hidden=true;$('breath').hidden=true;look.tx=0;look.ty=-.07;apply();R.crowd.lower();R.crowd.setPhase('chat');$('bAsk').hidden=!R.crowd.count;
+  setView('live');notes();if(session)await beginVR(session);else if(calm||R.def.call)round.walk=.6;
+  Sound.murmur(R.crowd.count?Math.min(.5,(R.def.call?.06:.13)+R.crowd.count*.004):0);hint(R.def.call?'People are joining…':'',3)}
+const notes=()=>{$('card').hidden=$('bNotes').getAttribute('aria-pressed')!='true'||!S.notes.trim()||round?.state=='enter';layout()};
+function flow(dt){if(!round||view!='live')return;const r=round;if(body.dataset.state!=r.state)body.dataset.state=r.state;
+  if(r.state=='enter'){r.walk+=dt/(R.def.call||xr?3:5);const k=Math.min(1,r.walk);if(!R.def.call&&!xr)place(calm?1:k);
+    if(!R.def.call&&!xr&&!calm&&k<.95&&Math.floor(k*9)>r.steps){r.steps++;Sound.step()}
+    if(k>.72&&!r.hush){r.hush=1;R.crowd.setPhase('listen');Sound.murmur(0)}
+    if(r.walk>1.18){r.state='talk';place(1);notes();hint(R.crowd.count?'Take your time. Start when you are ready.':'The room is all yours. Start when you are ready.')}return}
+  if(r.state=='bow'){if((r.bow-=dt)<0)finish();return}
+  if(r.state!='talk')return;
+  r.t+=dt;$('clock').textContent=mmss(r.t);$('bar').firstElementChild.style.width=Math.min(100,r.t/(S.min*60)*100)+'%';
+  if(r.t>S.min*60&&!r.over){r.over=true;hint('That is your time. Finish whenever you like.',6)}
+  if(Mic.live){Mic.read();const talk=Mic.talking();tiles.at(-1)?.d.classList.toggle('talk',talk&&R.def.call);
+    if(talk){if(r.quiet>2.5&&S.mood!='restless')R.crowd.people.forEach(p=>{if(Math.random()<.5){p.look='you';p.next=rand(2,6)}});r.quiet=0}else if((r.quiet+=dt)>9&&!$('hint').classList.contains('on')&&$('question').hidden){r.quiet=-16;hint('A pause is fine. Pick it up wherever you like.')}}
+  if((r.noise=(r.noise??6)-dt)<0){r.noise=S.mood=='restless'?rand(3,9):rand(9,22);if(R.crowd.count>2&&!R.def.call)Math.random()<.5?Sound.cough():Sound.creak()}
+  if(r.lastM!==S.mood){r.lastM=S.mood;Sound.murmur(S.mood=='restless'&&!R.def.call&&R.crowd.count>5?.07:0)}}
+function ask(){if(!round||round.state!='talk'||!$('question').hidden)return;if(!R.crowd.raise())return;let i=R.crowd.asker;
+  if(R.crowd.people[i].off){const v=R.crowd.people.findIndex(p=>p.here&&!p.off);R.crowd.asker=i=v}
+  const all=QS[R.id],left=all.filter(q=>!round.asked.includes(q)),q=pick(left.length?left:all);round.asked.push(q);round.q=q;
+  const here=round;setTimeout(()=>{if(round!=here||round.state!='talk')return;$('qwho').textContent=R.def.call?NAMES[i]+' asks':R.id=='press'?'A reporter asks':'Someone asks';$('qtext').textContent=q;$('question').hidden=false;layout();tiles.find(t=>t.i==i)?.d.classList.add('talk');drawDesk();say(q)},R.def.call?500:1300)}
+function say(q){if(!Sound.on)return;if(tts){tts.speak(q,{language:'en',voice:pick(['airy','buttery','glassy','rounded'])}).catch(()=>{});return}
+  try{const u=new SpeechSynthesisUtterance(q);u.lang='en-US';speechSynthesis.cancel();speechSynthesis.speak(u)}catch{}}
+const hush=()=>{try{tts?.stop();speechSynthesis.cancel()}catch{}};
+function answered(){$('question').hidden=true;layout();if(round)round.q=null;hush();R.crowd.lower();tiles.forEach(t=>t.d.classList.remove('talk'));drawDesk()}
+function pause(){if(round?.state!='talk')return;round.state='pause';$('breath').hidden=false;hush();drawDesk();const ring=$('ring');let inn=true;const go=()=>{$('btext').textContent=inn?'Breathe in':'Breathe out';if(!calm)ring.animate([{transform:`scale(${inn?.6:1.15})`},{transform:`scale(${inn?1.15:.6})`}],{duration:inn?4000:6000,easing:'ease-in-out',fill:'forwards'});pause.t=setTimeout(()=>{inn=!inn;go()},inn?4000:6000)};go();if(!xr)$('bBack').focus()}
+function resume(){clearTimeout(pause.t);$('breath').hidden=true;if(round)round.state='talk';drawDesk()}
+function end(){if(!round||round.state!='talk')return;answered();round.state='bow';const n=R.crowd.count;round.bow=n?4.6:.6;$('card').hidden=true;layout();hint(n?'':'Done.');Sound.murmur(0);R.crowd.setPhase('clap');
+  if(R.def.call){Sound.clap(Math.min(n,3),.8);if(!calm)for(let i=0;i<Math.min(16,4+n);i++)setTimeout(()=>{const s=document.createElement('span');s.textContent=pick(['👏','👏','❤️','👍']);s.style.left=rand(12,84)+'%';$('react').append(s);setTimeout(()=>s.remove(),3500)},i*170)}
+  else Sound.clap(n,S.mood=='restless'?.75:1);drawDesk()}
+function finish(){const r=round;round=null;if(xr)xr.end().catch(()=>{});closeDevices();R.crowd.setPhase('listen');
+  const e={at:Date.now(),room:R.id,size:S.size,mood:S.mood,sec:Math.round(r.t),before:r.before,after:r.before};log.push(e);store.set('rounds',log);
+  const here=log.filter(x=>x.room==R.id).length;$('doneT').textContent=log.length==1?'You did it':`That's ${log.length} rounds`;
+  $('doneP').textContent=`You spoke for ${mmss(e.sec)} ${{call:'on the call',classroom:'to the classroom',theater:'on the stage',press:'at the press conference'}[R.id]}${here>1?`, your ${here}${[,'st','nd','rd'][here%100>10&&here%100<14?0:here%10]||'th'} time there`:''}.`;
+  $('after').value=e.after;$('change').textContent='Change the setup';setView('done');makeTiles();panelTop();after()}
+const panelTop=()=>$('panel').scrollTop=0;
+function leave(){clearTimeout(pause.t);$('breath').hidden=true;answered();round=null;if(xr)xr.end().catch(()=>{});closeDevices();Sound.murmur(0);R.crowd.setPhase('chat');setView('setup');makeTiles()}
+function suggestion(e){ // one gentle change at a time
+  const s={size:S.size,mood:S.mood},M=Object.keys(MOOD),m=M.indexOf(S.mood);
+  if(e.after>=7){if(m>0)return{t:`Easier: ${MOOD[M[m-1]].toLowerCase()} faces`,...s,mood:M[m-1]};if(S.size>0)return{t:`Easier: ${sizes()[S.size-1].toLowerCase()}`,...s,size:S.size-1};return null}
+  if(S.size<3)return{t:`One step up: ${sizes()[S.size+1].toLowerCase()}${S.room=='call'?' people':''}`,...s,size:S.size+1};if(m<2)return{t:`One step up: ${MOOD[M[m+1]].toLowerCase()} faces`,...s,mood:M[m+1]};return null}
+function after(){const e=log.at(-1);e.after=+$('after').value;S.before=e.after;save();store.set('rounds',log);$('afterV').textContent=e.after;const s=suggestion(e);$('step').hidden=!s;if(s){$('step').textContent=s.t;$('step').onclick=()=>{S.size=s.size;S.mood=s.mood;sync();start(start.vr)}}draw()}
+function draw(){$('log').innerHTML=log.slice(-8).reverse().map(e=>{const a=e.before*10,b=e.after*10,z=(e.room=='call'?CSIZE:SIZE)[e.size];return`<div class="rd"><div><b>${ROOMS[e.room]?.name}</b><span>${z}, ${MOOD[e.mood].toLowerCase()}, ${mmss(e.sec)}</span></div><div class="trk" role="img" aria-label="Before ${+e.before}, after ${+e.after}"><i style="left:${Math.min(a,b)}%;width:${Math.abs(a-b)}%"></i><em style="left:${a}%"></em><em style="left:${b}%"></em></div><div><span>Before ${+e.before}, after ${+e.after}</span></div></div>`}).join('')}
+
+// ---------- headset: notes, clock and buttons live on the lectern
+const desk={};{const c=desk.c=document.createElement('canvas');c.width=1024;c.height=640;desk.x=c.getContext('2d');desk.tex=new THREE.CanvasTexture(c);desk.tex.colorSpace=THREE.SRGBColorSpace;
+  desk.mesh=new THREE.Mesh(new THREE.PlaneGeometry(.64,.4),new THREE.MeshBasicMaterial({map:desk.tex,toneMapped:false}));desk.mesh.visible=false;scene.add(desk.mesh);
+  desk.veil=new THREE.Mesh(new THREE.SphereGeometry(.3,16,12),new THREE.MeshBasicMaterial({color:'#05070a',side:1,transparent:true,depthTest:false,fog:false}));desk.veil.renderOrder=99;desk.veil.visible=false;cam.add(desk.veil)}
+const BTN=[['pause',30],['ask',360],['end',690]],ray=new THREE.Raycaster(),hands=[0,1].map(i=>{const h=gl.xr.getController(i);const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:'#fff',transparent:true,opacity:.7}));l.visible=false;h.add(l);h.line=l;rig.add(h);
+  h.addEventListener('select',()=>{const b=hit(h);if(b)press(b)});return h});
+function wrap(x,s,w){const out=[];for(const p of s.split('\n')){let l='';for(const q of p.split(' ')){if(x.measureText(l+q).width>w&&l){out.push(l);l=''}l+=q+' '}out.push(l)}return out}
+function drawDesk(){if(!xr)return;const x=desk.x,r=round;x.fillStyle='#fff';x.fillRect(0,0,1024,640);x.fillStyle='#16202e';x.textBaseline='top';
+  const p=r?.state=='pause',head=p?'Breathe in for 4, out for 6.':r?.q?r.q:null;x.font='600 34px Figtree,sans-serif';x.fillText(`${mmss(r?.t||0)} of ${mmss(S.min*60)}`,30,24);
+  let y=84;if(head){x.font='700 44px Figtree,sans-serif';for(const l of wrap(x,head,960)){x.fillText(l,30,y);y+=54}y+=8}
+  x.font='500 38px Figtree,sans-serif';for(const l of wrap(x,S.notes,960)){if(y>455)break;x.fillText(l,30,y);y+=l.trim()?48:20}
+  for(const[k,bx]of BTN){if(k=='ask'&&!R.crowd.count)continue;x.fillStyle=k==desk.hot?'#16202e':k=='end'?'#ff7355':'#e3e8ed';x.beginPath();x.roundRect(bx,520,304,96,16);x.fill();x.fillStyle=k==desk.hot?'#fff':'#16202e';x.font='600 36px Figtree,sans-serif';x.textAlign='center';x.fillText(k=='pause'?(p?'Carry on':'Take a breath'):k=='ask'?(r?.q?'Answered':'Question'):'Finish',bx+152,550);x.textAlign='left'}desk.tex.needsUpdate=true}
+function hit(h){if(!desk.mesh.visible)return null;h.updateMatrixWorld();ray.ray.origin.setFromMatrixPosition(h.matrixWorld);ray.ray.direction.set(0,0,-1).transformDirection(h.matrixWorld);const q=ray.intersectObject(desk.mesh)[0];if(!q)return null;const u=q.uv.x*1024,v=(1-q.uv.y)*640;return v>500?BTN.find(([k,x])=>u>x&&u<x+304)?.[0]:null}
+function press(b){if(b=='pause')round?.state=='pause'?resume():pause();if(b=='ask')round?.q?answered():ask();if(b=='end'){if(round?.state=='pause')resume();end()}drawDesk()}
+async function beginVR(s){xr=s;desk.up=0;s.addEventListener('end',()=>{xr=null;desk.mesh.visible=desk.veil.visible=false;hands.forEach(h=>h.line.visible=false);rig.position.set(0,0,0);desk.tip=0;
+    if(round){if(round.state=='bow'||round.t>5)finish();else leave()}cam.position.set(...R.eye);size()});
+  await gl.xr.setSession(s);const y=R.g.userData.lectern;rig.position.set(0,y,0);cam.position.set(0,1.6,0);desk.mesh.position.set(0,y+1.2,-.66);desk.mesh.rotation.set(-.85,0,0);desk.mesh.visible=desk.veil.visible=true;desk.veil.material.opacity=1;place(1);drawDesk()}
+function vrFrame(dt){const o=desk.veil.material;if(o.opacity>0){o.opacity=Math.max(0,1-(round?.walk||1)*1.3);desk.veil.visible=o.opacity>0}
+  // someone sitting down is lifted to standing height, once, while the view is dark
+  if(!desk.up&&round?.walk>.1){const h=cam.position.y;desk.up=1;if(h>.2&&h<1.4)rig.position.y+=1.6-h}
+  let hot=null;hands.forEach(h=>{h.line.visible=h.visible&&!!round;const b=h.visible?hit(h):null;if(b)hot=b;h.line.scale.z=b?.7:1.4});
+  if(hot!=desk.hot||(round?.t|0)!=desk.sec){desk.hot=hot;desk.sec=round?.t|0;drawDesk()}}
+navigator.xr?.isSessionSupported?.('immersive-vr').then(ok=>{tele=ok;if(ok&&!store.get('setup')){S.room='classroom';sync();open('classroom')}roomNote()}).catch(()=>{});
+
+// ---------- setup panel
+const radios=(id,name,items,key,cb)=>{$(id).innerHTML=items.map(([v,t])=>`<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}">${t}</label>`).join('');$(id).onchange=e=>{const v=e.target.value;S[key]=typeof S[key]=='number'?+v:v;save();cb?.()}};
+function roomNote(){const call=S.room=='call';$('camRow').hidden=!call;$('enter').textContent=call?'Join the call':tele?'Walk in on this screen':'Walk in';$('enterVR').hidden=call||!tele;$('enter').classList.toggle('go',call||!tele);
+  $('roomNote').textContent=call?'Made for a laptop or phone.':tele?'Your headset is ready.':'Made for a VR headset. Here you get a flat preview: drag to look around.'}
+function sync(){radios('sizes','size',sizes().map((t,i)=>[i,t]),'size',apply);for(const[n,v]of[['room',S.room],['size',S.size],['mood',S.mood],['min',S.min]])$(n+'-'+v).checked=true;
+  $('notes').value=S.notes;$('useMic').checked=S.mic;$('useCam').checked=S.cam;$('before').value=S.before;$('beforeV').textContent=S.before;roomNote()}
+radios('rooms','room',Object.entries(ROOMS).map(([k,r])=>[k,r.name]),'room',()=>{sync();open(S.room)});
+radios('moods','mood',Object.entries(MOOD),'mood',apply);radios('mins','min',[[1,'1 min'],[2,'2 min'],[5,'5 min'],[10,'10 min']],'min');
+$('notes').oninput=e=>{S.notes=e.target.value;save()};$('before').oninput=e=>{S.before=+e.target.value;$('beforeV').textContent=S.before;save()};
+$('topic').onclick=()=>{const l=TOPICS.filter(t=>t!=S.notes);if(S.notes.trim()&&!TOPICS.includes(S.notes)&&$('topic').dataset.sure!='1'){$('topic').dataset.sure='1';$('topic').textContent='This replaces what you wrote. Tap again to go ahead';return}$('topic').dataset.sure='';$('topic').textContent='Give me another topic';S.notes=pick(l);$('notes').value=S.notes;save()};
+for(const[id,k]of[['useMic','mic'],['useCam','cam']])$(id).onchange=async e=>{S[k]=e.target.checked;save();if(!S[k]){$('permNote').textContent='';closeDevices();makeTiles();return}const no=await devices();if(no.includes(k=='mic'?'microphone':'camera'))setTimeout(()=>{S[k]=false;e.target.checked=false;save()},2500);Mic.close() // allowing may reload the page, so the choice is kept until then
+};
+$('setup').onsubmit=e=>{e.preventDefault();start()};$('enterVR').onclick=()=>start(true);
+$('after').oninput=after;$('again').onclick=()=>start(start.vr);$('change').onclick=()=>{sync();R.crowd.setPhase('chat');setView('setup');panelTop()};
+$('wipe').onclick=e=>{if(e.target.dataset.sure){log=[];store.set('rounds',log);e.target.dataset.sure='';e.target.textContent='Clear my rounds';$('log').textContent='';log=[]}else{e.target.dataset.sure='1';e.target.textContent='Tap again to clear them all'}};
+$('bNotes').onclick=e=>{e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!='true');notes()};$('bMute').onclick=e=>{const m=Sound.on;Sound.mute(m);if(m)hush();e.target.setAttribute('aria-pressed',m)};
+$('bPause').onclick=pause;$('bBack').onclick=resume;$('bLeave').onclick=leave;$('bAsk').onclick=ask;$('qdone').onclick=answered;$('bEnd').onclick=end;
+let drag=null;stage.addEventListener('pointerdown',e=>{if(e.target.closest('button,#card,#question,#breath'))return;drag=[e.clientX,e.clientY,look.tx,look.ty]});
+addEventListener('pointermove',e=>{if(!drag)return;look.tx=Math.max(-1.7,Math.min(1.7,drag[2]+(e.clientX-drag[0])*.0035));look.ty=Math.max(-.7,Math.min(.5,drag[3]+(e.clientY-drag[1])*.0035))});addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
+addEventListener('keydown',e=>{if(view!='live'||xr)return;const d={ArrowLeft:[.2,0],ArrowRight:[-.2,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(d){look.tx=Math.max(-1.7,Math.min(1.7,look.tx+d[0]));look.ty=Math.max(-.7,Math.min(.5,look.ty+d[1]))}if(e.key=='Escape')round?.state=='pause'?resume():pause()});
+window.claude?.use?.('tts').then(t=>tts=t).catch(()=>{});
+sync();size();open(S.room);R.crowd.setPhase('listen');
+}
