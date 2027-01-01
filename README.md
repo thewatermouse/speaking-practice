@@ -11,3 +11,5 @@ People in the video call: clips/ holds 15 clips from Mixkit, used under the Mixk
 Call behaviour (app.js, "small signs of life"): people join one by one, react after you speak or on a timer without a microphone, and raise a hand you can answer or ignore. Questions use the device's own voices, matched to each person where the voice's name allows (v in clips.js).
 
 Real talk plan (app.js, "the real talk"): the date, name and progress live in localStorage (speak.talk). The plan has 4 to 6 rounds that step up crowd size and mood to the setup picked when it was made. Due dates are recalculated from today, so a missed day is never shown as late. A round counts when it is at least as hard as the next step and lasts half its time (30 seconds at most).
+
+Slides (app.js, "your slides"): pictures stay in memory as object URLs and are gone after a reload; "Share a window" uses the browser's own screen sharing. Nothing is uploaded. Awkward moments (SLIP in app.js) are off by default.

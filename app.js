@@ -13,7 +13,7 @@ const KINDS={
  interview:{name:'Job interview',done:'in the job interview',first:'Thanks for joining. Could you start by telling us about yourself?',qs:['Why are you interested in this job?','Can you tell us about a time something went wrong at work?','What are you most proud of?','How do you like to work with other people?','What would you want to do in your first month?'],last:'Do you have any questions for us?'},
  class:{name:'Class talk',done:'in front of the class',qs:['Can you give us an example?','Where did you find that information?','Could you explain that last bit again?','What was the hardest part?','What would you look into next?']},
  press:{name:'Press briefing',done:'at the press briefing',who:', reporter,',qs:['What is the one thing you want people to take away from this?','Why now?','What happens next?','What would you say to people who disagree with you?','When will people see a difference?']}};
-let S={room:'call',size:1,mood:'warm',min:2,notes:'',mic:false,cam:false,before:5,kind:'meeting',...store.get('setup',{})};if(!ROOMS[S.room])S.room='call';if(!KINDS[S.kind])S.kind='meeting';
+let S={room:'call',size:1,mood:'warm',min:2,notes:'',mic:false,cam:false,before:5,odd:false,kind:'meeting',...store.get('setup',{})};if(!ROOMS[S.room])S.room='call';if(!KINDS[S.kind])S.kind='meeting';
 let log=store.get('rounds',[]),view='setup',R=null,tele=null,xr=null,round=null,tts=null,video=null;
 const save=()=>store.set('setup',S),mmss=s=>(s/60|0)+':'+String(s%60|0).padStart(2,'0'),sizes=()=>S.room=='call'?CSIZE:SIZE;
 
@@ -41,10 +41,25 @@ function makeTiles(){const T=$('tiles');T.textContent='';tiles=[];if(!R.def.call
 const cast=()=>{if(!R.def.call)return[];const fits=c=>!c.moods||c.moods.includes(S.mood);return[...CLIPS.filter(fits),...CLIPS.filter(c=>!fits(c))]};
 const heads=()=>R.def.call&&cast().length?Math.min(cast().length,R.cap[S.size]):R.crowd.count; // how many people are here
 function self_(T){const me=document.createElement('div'),s=document.createElement('span');me.className='tile me';s.textContent='You';if(video)me.append(video);else{const b=document.createElement('b');b.textContent='You';me.append(b)}me.append(s);T.append(me);if(video)video.play().catch(()=>{});tiles.push({d:me,me:true});layout()}
-function layout(){if(!R||!R.def.call||!W)return;const live=view=='live',n=tiles.length,g=8,side=live&&W>760&&!$('card').hidden||live&&W>760&&!$('question').hidden?330:0,low=live&&W<=760&&!($('card').hidden&&$('question').hidden)?H*.25:0,top=live?58:12,bot=(live?(W<520?124:76):12)+low,aw=W-20-side,ah=H-top-bot;let best={a:0};
+function layout(){if(!R||!R.def.call||!W)return;const live=view=='live',n=tiles.length,g=8,side=live&&W>760&&!$('card').hidden||live&&W>760&&!$('question').hidden?330:0,low=live&&W<=760&&!($('card').hidden&&$('question').hidden)?H*.25:0,top=live?58:12,bot=(live?(W<520?124:76):12)+low,aw=W-20-side,full=H-top-bot,ah=live&&deck.on?Math.max(84,full*(n>9?.3:.24)):full;let best={a:0};
+  $('deck').hidden=!(live&&deck.on);if(live&&deck.on)Object.assign($('deck').style,{left:'10px',top:top+ah+10+'px',width:aw+'px',height:full-ah-10+'px'});
   for(let c=1;c<=n;c++){const r=Math.ceil(n/c);let w=(aw-g*(c-1))/c,h=(ah-g*(r-1))/r;const q=Math.min(1.78,Math.max(W<520?.8:1.25,w/h));if(w/h>q)w=h*q;else h=w/q;if(w*h>best.a)best={a:w*h,c,r,w,h}}
+  $('tiles').classList.toggle('mini',best.w<118);
   const{c,r,w,h}=best,y0=top+(ah-(h*r+g*(r-1)))/2;
   tiles.forEach((t,i)=>{const row=i/c|0,inRow=row==r-1?n-c*(r-1):c,x0=(W-side-(w*inRow+g*(inRow-1)))/2;t.x=x0+(i%c)*(w+g);t.y=y0+row*(h+g);t.w=w;t.h=h;Object.assign(t.d.style,{left:t.x+'px',top:t.y+'px',width:w+'px',height:h+'px'})})}
+
+// ---------- your slides: pictures you pick, or a window you share. Both stay in this browser
+const deck={on:false,pics:[],i:0,stream:null};
+function slide(k){if(!deck.pics.length)return;deck.i=Math.max(0,Math.min(deck.pics.length-1,k));const im=$('deckPic');im.src=deck.pics[deck.i].url;im.alt='Your slide '+(deck.i+1);$('deckN').textContent=`${deck.i+1} of ${deck.pics.length}`;$('deckPrev').disabled=!deck.i;$('deckNext').disabled=deck.i==deck.pics.length-1}
+function share(on){deck.on=on;const pic=!deck.stream;$('deckPic').hidden=$('deckNav').hidden=!pic;$('deckVid').hidden=pic;if(!on){deck.stream?.getTracks().forEach(t=>t.stop());deck.stream=null;$('deckVid').srcObject=null}shareBtn();layout()}
+const canShare=()=>!!navigator.mediaDevices?.getDisplayMedia&&!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+function shareBtn(){$('bShare').hidden=!R?.def.call||!(deck.pics.length||canShare());$('bShare').textContent=deck.on?'Stop sharing':deck.pics.length?'Show slides':'Share a window';$('bShare').setAttribute('aria-pressed',deck.on)}
+async function toggleShare(){if(deck.on)return share(false);if(deck.pics.length){slide(deck.i);return share(true)}
+  const here=round;try{const st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false,selfBrowserSurface:'exclude'});if(round!=here||!round){st.getTracks().forEach(t=>t.stop());return}
+    deck.stream=st;$('deckVid').srcObject=st;$('deckVid').play().catch(()=>{});st.getVideoTracks()[0].onended=()=>{if(deck.stream==st)share(false)};share(true)}
+  catch(e){if(round)hint(e.name=='NotAllowedError'?'Nothing was shared. You can try again any time.':'This browser can\'t share a window here. Add pictures of your slides in the setup instead.',5)}}
+function pickSlides(files){const l=[...files].filter(f=>f.type.startsWith('image/')).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));if(l.length){deck.pics.forEach(p=>URL.revokeObjectURL(p.url));deck.pics=l.map(f=>({url:URL.createObjectURL(f)}));deck.i=0}slideNote(files.length&&!l.length)}
+function slideNote(bad){const n=deck.pics.length;$('slidesNote').textContent=bad?'Those files are not pictures. Save your slides as PNG or JPG first.':n?`${n} slide${n>1?'s':''} ready. Press "Show slides" during the call.`:canShare()?'Or press "Share a window" during the call to show any window, such as PowerPoint.':'Save your slides as pictures first.';$('slidesDrop').hidden=!n;$('slidesAdd').textContent=n?'Pick other pictures':'Add pictures of your slides'}
 
 // ---------- one frame
 let last=0,slow=0,frames=0,shT=0;
@@ -77,8 +92,23 @@ function life(dt,talk){const r=round;r.nextHand??=Math.min(rand(22,34),S.min*60*
   const open=!$('question').hidden||r.q;
   if(Mic.live){if(talk){r.spoke=(r.spoke||0)+dt;r.gap=0}else{r.gap=(r.gap||0)+dt;if(r.gap>.9&&r.spoke>6){r.spoke=0;react()}}}
   else if((r.nextReact-=dt)<0){r.nextReact=rand(13,26);react()}
+  if(S.odd){r.slipT??=Math.min(rand(16,26),S.min*60*.4);if((r.slipT-=dt)<0&&!open)slip()}
   if(!open&&r.hand==null&&(r.nextHand-=dt)<0){const i=someone(true);r.hand=i;tile(i)?.d.classList.add('hand');$('bAsk').textContent=who(i)+' has a question';Sound.join(.5)}}
 function lowerHand(){if(round){round.hand=null;round.nextHand=rand(S.mood=='restless'?30:20,45)}tiles.forEach(t=>t.d.classList.remove('hand'));$('bAsk').textContent='Take a question'}
+// optional: things that go wrong on real calls. Each one passes by itself.
+const SLIP=[
+ {cut:1,say:['Sorry, you cut out for a second. Could you repeat that?','Sorry to jump in. Can you go back one step?','Sorry, I have to stop you there. Can we have the short version?']},
+ {noise:1,say:['Oops, sorry, that was me. Go on.','Sorry, I thought I was on mute.']},
+ {phone:1,say:['Yes, hi. No, I am in a meeting. I will call you back.','Did you feed the dog? Oh. Sorry, everyone.']},
+ {drop:1},{freeze:1}];
+function speakUp(i,text,sec){const t=tile(i);if(!t)return;t.d.classList.add('talk');hint(who(i)+': '+text,sec);say(text,i);const here=round;setTimeout(()=>{if(round==here&&!round?.q)t.d.classList.remove('talk','say')},sec*1000)}
+function slip(){const r=round,l=SLIP.filter(s=>!(r.slips||=[]).includes(s)&&!(s.drop&&heads()<2)),s=pick(l.length?l:SLIP.filter(s=>!s.drop));r.slips.push(s);const i=someone(true),n=who(i),ok=f=>()=>{if(round==r&&r.state=='talk')f()};
+  body.dataset.slip=Object.keys(s)[0];
+  if(s.drop){tile(i).d.classList.add('away');hint(n+' left the call',4);setTimeout(()=>{if(round!=r)return;tile(i)?.d.classList.remove('away');ok(()=>{hint(n+' is back',3);Sound.join()})()},9000)}
+  else if(s.freeze){const v=[...$('tiles').querySelectorAll('.real video')];v.forEach(x=>x.pause());$('tiles').classList.add('frozen');hint('Your connection is unstable',5);setTimeout(()=>{$('tiles').classList.remove('frozen');v.forEach(x=>x.isConnected&&x.play().catch(()=>{}));ok(()=>hint('You are back. Carry on where you were.',4))()},5200)}
+  else if(s.noise){const t=tile(i).d;t.classList.add('talk','say');Sound.typing(3.4);setTimeout(ok(()=>{if(!r.q)speakUp(i,pick(s.say),4)}),3600)}
+  else speakUp(i,pick(s.say),6);
+  r.slipT=rand(32,55)}
 const WAIT=['Take your time.','No rush, we are listening.','Whenever you are ready.'];
 
 // ---------- a round of practice
@@ -94,7 +124,7 @@ async function start(vr){start.vr=!!vr;save();Sound.start();
   $('enter').disabled=true;await devices();$('enter').disabled=false;
   round={state:'enter',t:0,walk:0,quiet:0,steps:0,asked:[],before:S.before,over:false};$('card').textContent=S.notes;$('goal').textContent=mmss(S.min*60);$('clock').textContent='0:00';$('bar').firstElementChild.style.width=0;
   $('question').hidden=true;$('breath').hidden=true;look.tx=0;look.ty=-.07;apply();lowerHand();round.nextHand=null;R.crowd.lower();R.crowd.setPhase('chat');$('bAsk').hidden=!heads();
-  setView('live');notes();if(session)await beginVR(session);else if(calm||R.def.call)round.walk=R.def.call&&real()?.1:.6;arrive();
+  setView('live');notes();if(session)await beginVR(session);else if(calm||R.def.call)round.walk=R.def.call&&real()?.1:.6;arrive();share(false);deck.i=0;
   Sound.murmur(heads()?Math.min(.5,(R.def.call?.06:.13)+heads()*.004):0);hint(R.def.call&&heads()?'People are joining…':'',3)}
 const notes=()=>{$('card').hidden=$('bNotes').getAttribute('aria-pressed')!='true'||!S.notes.trim()||round?.state=='enter';layout()};
 function flow(dt){if(!round||view!='live')return;const r=round;if(body.dataset.state!=r.state)body.dataset.state=r.state;
@@ -128,7 +158,7 @@ const hush=()=>{try{tts?.stop();speechSynthesis.cancel()}catch{}};
 function answered(){$('question').hidden=true;layout();if(round)round.q=null;hush();R.crowd.lower();tiles.forEach(t=>t.d.classList.remove('talk','say'));drawDesk()}
 function pause(){if(round?.state!='talk')return;round.state='pause';$('breath').hidden=false;hush();drawDesk();const ring=$('ring');let inn=true;const go=()=>{$('btext').textContent=inn?'Breathe in':'Breathe out';if(!calm)ring.animate([{transform:`scale(${inn?.6:1.15})`},{transform:`scale(${inn?1.15:.6})`}],{duration:inn?4000:6000,easing:'ease-in-out',fill:'forwards'});pause.t=setTimeout(()=>{inn=!inn;go()},inn?4000:6000)};go();if(!xr)$('bBack').focus()}
 function resume(){clearTimeout(pause.t);$('breath').hidden=true;if(round)round.state='talk';drawDesk()}
-function end(){if(!round||round.state!='talk')return;answered();lowerHand();round.state='bow';const n=heads();round.bow=n?4.6:.6;$('card').hidden=true;layout();hint(n?'':'Done.');Sound.murmur(0);R.crowd.setPhase('clap');
+function end(){if(!round||round.state!='talk')return;answered();lowerHand();share(false);round.state='bow';const n=heads();round.bow=n?4.6:.6;$('card').hidden=true;layout();hint(n?'':'Done.');Sound.murmur(0);R.crowd.setPhase('clap');
   if(R.def.call){Sound.clap(Math.min(n,3),.8);if(!calm)for(let i=0;i<Math.min(16,4+n);i++)setTimeout(()=>{const s=document.createElement('span');s.textContent=pick(['👏','👏','❤️','👍']);s.style.left=rand(12,84)+'%';$('react').append(s);setTimeout(()=>s.remove(),3500)},i*170)}
   else Sound.clap(n,S.mood=='restless'?.75:1);drawDesk()}
 function finish(){const r=round;round=null;if(xr)xr.end().catch(()=>{});closeDevices();R.crowd.setPhase('listen');
@@ -137,7 +167,7 @@ function finish(){const r=round;round=null;if(xr)xr.end().catch(()=>{});closeDev
   $('doneP').textContent=`You spoke for ${mmss(e.sec)} ${{call:KINDS[S.kind].done,classroom:'to the classroom',theater:'on the stage',press:'at the press conference'}[R.id]}${here>1?`, your ${here}${[,'st','nd','rd'][here%100>10&&here%100<14?0:here%10]||'th'} time there`:''}.`;
   if(inPlan)$('doneP').textContent+=` That was round ${talk.done} of ${talk.steps.length} in your plan.`;$('after').value=e.after;$('change').textContent='Change the setup';setView('done');makeTiles();panelTop();after()}
 const panelTop=()=>$('panel').scrollTop=0;
-function leave(){clearTimeout(pause.t);$('breath').hidden=true;answered();lowerHand();round=null;if(xr)xr.end().catch(()=>{});closeDevices();Sound.murmur(0);R.crowd.setPhase('chat');setView('setup');makeTiles()}
+function leave(){clearTimeout(pause.t);$('breath').hidden=true;answered();lowerHand();share(false);round=null;if(xr)xr.end().catch(()=>{});closeDevices();Sound.murmur(0);R.crowd.setPhase('chat');setView('setup');makeTiles()}
 function suggestion(e){ // one gentle change at a time
   const s={size:S.size,mood:S.mood},M=Object.keys(MOOD),m=M.indexOf(S.mood);
   if(e.after>=7){if(m>0)return{t:`Easier: ${MOOD[M[m-1]].toLowerCase()} faces`,...s,mood:M[m-1]};if(S.size>0)return{t:`Easier: ${sizes()[S.size-1].toLowerCase()}`,...s,size:S.size-1};return null}
@@ -203,10 +233,10 @@ navigator.xr?.isSessionSupported?.('immersive-vr').then(ok=>{tele=ok;if(ok&&!sto
 
 // ---------- setup panel
 const radios=(id,name,items,key,cb)=>{$(id).innerHTML=items.map(([v,t])=>`<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}">${t}</label>`).join('');$(id).onchange=e=>{const v=e.target.value;S[key]=typeof S[key]=='number'?+v:v;save();cb?.()}};
-function roomNote(){const call=S.room=='call';$('camRow').hidden=$('kindRow').hidden=!call;$('enter').textContent=call?'Join the call':tele?'Walk in on this screen':'Walk in';$('enterVR').hidden=call||!tele;$('enter').classList.toggle('go',call||!tele);
+function roomNote(){const call=S.room=='call';$('camRow').hidden=$('kindRow').hidden=$('slidesRow').hidden=$('oddRow').hidden=!call;$('enter').textContent=call?'Join the call':tele?'Walk in on this screen':'Walk in';$('enterVR').hidden=call||!tele;$('enter').classList.toggle('go',call||!tele);
   $('roomNote').textContent=call?'Made for a laptop or phone.':tele?'Your headset is ready.':'Made for a VR headset. Here you get a flat preview: drag to look around.'}
 function sync(){radios('sizes','size',sizes().map((t,i)=>[i,t]),'size',apply);for(const[n,v]of[['room',S.room],['size',S.size],['mood',S.mood],['min',S.min],['kind',S.kind]])$(n+'-'+v).checked=true;
-  $('notes').value=S.notes;$('useMic').checked=S.mic;$('useCam').checked=S.cam;$('before').value=S.before;$('beforeV').textContent=S.before;roomNote()}
+  $('notes').value=S.notes;$('useMic').checked=S.mic;$('useCam').checked=S.cam;$('useOdd').checked=S.odd;$('before').value=S.before;$('beforeV').textContent=S.before;roomNote()}
 radios('rooms','room',Object.entries(ROOMS).map(([k,r])=>[k,r.name]),'room',()=>{sync();open(S.room)});
 radios('kinds','kind',Object.entries(KINDS).map(([k,v])=>[k,v.name]),'kind');radios('moods','mood',Object.entries(MOOD),'mood',apply);radios('mins','min',[[1,'1 min'],[2,'2 min'],[5,'5 min'],[10,'10 min']],'min');
 $('notes').oninput=e=>{S.notes=e.target.value;save()};$('before').oninput=e=>{S.before=+e.target.value;$('beforeV').textContent=S.before;save()};
@@ -223,10 +253,12 @@ $('planGo').onclick=()=>{const d=left();if(d<0){talk=null;store.set('talk',null)
 $('after').oninput=after;$('again').onclick=()=>start(start.vr);$('change').onclick=()=>{sync();R.crowd.setPhase('chat');setView('setup');panelTop()};
 $('wipe').onclick=e=>{if(e.target.dataset.sure){log=[];store.set('rounds',log);e.target.dataset.sure='';e.target.textContent='Clear my rounds';draw()}else{e.target.dataset.sure='1';e.target.textContent='Tap again to clear them all'}};
 $('bNotes').onclick=e=>{e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!='true');notes()};$('bMute').onclick=e=>{const m=Sound.on;Sound.mute(m);if(m)hush();e.target.setAttribute('aria-pressed',m)};
+$('useOdd').onchange=e=>{S.odd=e.target.checked;save()};$('slidesAdd').onclick=()=>$('slidesIn').click();$('slidesIn').onchange=e=>{pickSlides(e.target.files);e.target.value=''};$('slidesDrop').onclick=()=>{deck.pics.forEach(p=>URL.revokeObjectURL(p.url));deck.pics=[];slideNote()};slideNote();
+$('bShare').onclick=toggleShare;$('deckPrev').onclick=()=>slide(deck.i-1);$('deckNext').onclick=()=>slide(deck.i+1);$('deckPic').onclick=()=>slide(deck.i+1);
 $('bPause').onclick=pause;$('bBack').onclick=resume;$('bLeave').onclick=leave;$('bAsk').onclick=()=>ask();$('qdone').onclick=answered;$('bEnd').onclick=end;
-let drag=null;stage.addEventListener('pointerdown',e=>{if(e.target.closest('button,#card,#question,#breath'))return;drag=[e.clientX,e.clientY,look.tx,look.ty]});
+let drag=null;stage.addEventListener('pointerdown',e=>{if(e.target.closest('button,#deck,#card,#question,#breath'))return;drag=[e.clientX,e.clientY,look.tx,look.ty]});
 addEventListener('pointermove',e=>{if(!drag)return;look.tx=Math.max(-1.7,Math.min(1.7,drag[2]+(e.clientX-drag[0])*.0035));look.ty=Math.max(-.7,Math.min(.5,drag[3]+(e.clientY-drag[1])*.0035))});addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
-addEventListener('keydown',e=>{if(view!='live'||xr)return;const d={ArrowLeft:[.2,0],ArrowRight:[-.2,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(d){look.tx=Math.max(-1.7,Math.min(1.7,look.tx+d[0]));look.ty=Math.max(-.7,Math.min(.5,look.ty+d[1]))}if(e.key=='Escape')round?.state=='pause'?resume():pause()});
+addEventListener('keydown',e=>{if(view!='live'||xr)return;if(deck.on&&!deck.stream&&round?.state=='talk'){const k={ArrowRight:1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];if(k){e.preventDefault();slide(deck.i+k);return}}const d={ArrowLeft:[.2,0],ArrowRight:[-.2,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(d){look.tx=Math.max(-1.7,Math.min(1.7,look.tx+d[0]));look.ty=Math.max(-.7,Math.min(.5,look.ty+d[1]))}if(e.key=='Escape')round?.state=='pause'?resume():pause()});
 window.claude?.use?.('tts').then(t=>tts=t).catch(()=>{});
 sync();size();plan();draw();open(S.room);R.crowd.setPhase('listen');
 }

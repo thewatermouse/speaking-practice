@@ -6,13 +6,13 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"></head><body data-view="setup">
-<main id="stage" aria-label="The room"><canvas id="c"></canvas><div id="tiles"></div><div id="react" aria-hidden="true"></div>
+<main id="stage" aria-label="The room"><canvas id="c"></canvas><div id="tiles"></div><div id="deck" hidden><img id="deckPic" alt=""><video id="deckVid" muted playsinline hidden></video><div id="deckNav"><button id="deckPrev" aria-label="Previous slide">‹</button><span id="deckN"></span><button id="deckNext" aria-label="Next slide">›</button></div></div><div id="react" aria-hidden="true"></div>
   <p id="load">Opening the room…</p>
   <div id="top"><span id="clock">0:00</span><div id="bar"><i></i></div><span id="goal">2:00</span></div>
   <p id="hint" role="status"></p>
   <div id="question" hidden><small id="qwho"></small><p id="qtext"></p><button id="qdone">Done answering</button></div>
   <div id="card" hidden></div>
-  <nav id="ctl"><button id="bNotes" aria-pressed="true">Notes</button><button id="bPause">Take a breath</button><button id="bAsk">Take a question</button><button id="bMute" aria-pressed="false">Mute room</button><button id="bEnd" class="go">Finish</button></nav>
+  <nav id="ctl"><button id="bNotes" aria-pressed="true">Notes</button><button id="bPause">Take a breath</button><button id="bAsk">Take a question</button><button id="bShare" aria-pressed="false" hidden>Share a window</button><button id="bMute" aria-pressed="false">Mute room</button><button id="bEnd" class="go">Finish</button></nav>
   <div id="breath" hidden><div id="ring"></div><p id="btext">Breathe in</p><span>They'll wait. Nobody minds.</span><div><button id="bBack" class="go">Carry on</button><button id="bLeave">Leave the room</button></div></div>
 </main>
 <aside id="panel">
@@ -34,8 +34,10 @@
   <label class="lab" for="notes">What you'll say</label>
   <textarea id="notes" rows="4" placeholder="Paste your speech or a few reminders. They stay in view while you speak."></textarea>
   <button type="button" id="topic" class="link">Give me an easy topic</button>
+  <div id="slidesRow"><span class="lab">Your slides (optional)</span><div class="row"><button type="button" id="slidesAdd">Add pictures of your slides</button><button type="button" id="slidesDrop" class="link" hidden>Remove</button></div><input type="file" id="slidesIn" accept="image/*" multiple hidden><p class="note" id="slidesNote" role="status"></p></div>
   <label class="tog"><input type="checkbox" id="useMic"><span>Let them hear me<small>They respond when you talk. Your voice is never recorded or sent.</small></span></label>
   <label class="tog" id="camRow"><input type="checkbox" id="useCam"><span>Show my camera<small>You see yourself, as on a real call. The picture stays on this device.</small></span></label>
+  <label class="tog" id="oddRow"><input type="checkbox" id="useOdd"><span>Add awkward moments<small>Someone cuts in, forgets to mute or drops off. Good practice for when it really happens.</small></span></label>
   <p class="note" id="permNote" role="status"></p>
   <label class="lab" for="before">How nervous do you feel right now? <output id="beforeV"></output></label>
   <input type="range" id="before" min="0" max="10" step="1"><div class="ends"><span>Calm</span><span>Very nervous</span></div>

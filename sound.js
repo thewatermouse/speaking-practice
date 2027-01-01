@@ -20,6 +20,7 @@ const Sound={ctx:null,on:true,voices:[],
  join(v=1){if(!this.ctx)return;const c=this.ctx,t=c.currentTime;[[660,0],[880,.09]].forEach(([f,d])=>{const q=c.createOscillator(),g=c.createGain();q.type='sine';q.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.045*v,t+d+.01);g.gain.exponentialRampToValueAtTime(.0003,t+d+.22);q.connect(g).connect(this.out);q.start(t+d);q.stop(t+d+.25)})},
  step(){this.burst(130,1.2,.5,.11,0,0);this.burst(900,1,.05,.05,.01,0)},
  cough(){const p=rand(-.8,.8);this.burst(620,1.4,.16,.16,0,p);this.burst(500,1.4,.12,.2,.26,p)},
+ typing(sec){const p=rand(-.5,.5);for(let t=0;t<sec;t+=rand(.07,.24))this.burst(rand(1700,3000),2,rand(.06,.12),.035,t,p)},
  creak(){const p=rand(-.8,.8);for(let i=0;i<4;i++)this.burst(rand(300,520),9,.07,.06,i*.06,p)},
  shutter(){const p=rand(-.5,.5);this.burst(3200,1.5,.05,.03,0,p);this.burst(2300,1.5,.04,.03,.07,p)},
  clap(people,strong){if(!this.ctx||!people)return;const c=this.ctx,sr=c.sampleRate,len=5.5,b=c.createBuffer(2,sr*len,sr),n=Math.min(people,70);
