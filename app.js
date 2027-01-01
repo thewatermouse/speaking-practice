@@ -132,18 +132,50 @@ function end(){if(!round||round.state!='talk')return;answered();lowerHand();roun
   if(R.def.call){Sound.clap(Math.min(n,3),.8);if(!calm)for(let i=0;i<Math.min(16,4+n);i++)setTimeout(()=>{const s=document.createElement('span');s.textContent=pick(['👏','👏','❤️','👍']);s.style.left=rand(12,84)+'%';$('react').append(s);setTimeout(()=>s.remove(),3500)},i*170)}
   else Sound.clap(n,S.mood=='restless'?.75:1);drawDesk()}
 function finish(){const r=round;round=null;if(xr)xr.end().catch(()=>{});closeDevices();R.crowd.setPhase('listen');
-  const e={at:Date.now(),room:R.id,kind:R.def.call?S.kind:undefined,size:S.size,mood:S.mood,sec:Math.round(r.t),before:r.before,after:r.before};log.push(e);store.set('rounds',log);
+  const e={at:Date.now(),room:R.id,kind:R.def.call?S.kind:undefined,size:S.size,mood:S.mood,sec:Math.round(r.t),before:r.before,after:r.before};log.push(e);store.set('rounds',log);const inPlan=counts(e);plan();
   const here=log.filter(x=>x.room==R.id&&(!R.def.call||(x.kind||'meeting')==S.kind)).length;$('doneT').textContent=log.length==1?'You did it':`That's ${log.length} rounds`;
   $('doneP').textContent=`You spoke for ${mmss(e.sec)} ${{call:KINDS[S.kind].done,classroom:'to the classroom',theater:'on the stage',press:'at the press conference'}[R.id]}${here>1?`, your ${here}${[,'st','nd','rd'][here%100>10&&here%100<14?0:here%10]||'th'} time there`:''}.`;
-  $('after').value=e.after;$('change').textContent='Change the setup';setView('done');makeTiles();panelTop();after()}
+  if(inPlan)$('doneP').textContent+=` That was round ${talk.done} of ${talk.steps.length} in your plan.`;$('after').value=e.after;$('change').textContent='Change the setup';setView('done');makeTiles();panelTop();after()}
 const panelTop=()=>$('panel').scrollTop=0;
 function leave(){clearTimeout(pause.t);$('breath').hidden=true;answered();lowerHand();round=null;if(xr)xr.end().catch(()=>{});closeDevices();Sound.murmur(0);R.crowd.setPhase('chat');setView('setup');makeTiles()}
 function suggestion(e){ // one gentle change at a time
   const s={size:S.size,mood:S.mood},M=Object.keys(MOOD),m=M.indexOf(S.mood);
   if(e.after>=7){if(m>0)return{t:`Easier: ${MOOD[M[m-1]].toLowerCase()} faces`,...s,mood:M[m-1]};if(S.size>0)return{t:`Easier: ${sizes()[S.size-1].toLowerCase()}`,...s,size:S.size-1};return null}
   if(S.size<3)return{t:`One step up: ${sizes()[S.size+1].toLowerCase()}${S.room=='call'?' people':''}`,...s,size:S.size+1};if(m<2)return{t:`One step up: ${MOOD[M[m+1]].toLowerCase()} faces`,...s,mood:M[m+1]};return null}
-function after(){const e=log.at(-1);e.after=+$('after').value;S.before=e.after;save();store.set('rounds',log);$('afterV').textContent=e.after;const s=suggestion(e);$('step').hidden=!s;if(s){$('step').textContent=s.t;$('step').onclick=()=>{S.size=s.size;S.mood=s.mood;sync();start(start.vr)}}draw()}
-function draw(){$('log').innerHTML=log.slice(-8).reverse().map(e=>{const a=e.before*10,b=e.after*10,z=(e.room=='call'?CSIZE:SIZE)[e.size];return`<div class="rd"><div><b>${KINDS[e.kind]?.name||ROOMS[e.room]?.name}</b><span>${z}, ${MOOD[e.mood].toLowerCase()}, ${mmss(e.sec)}</span></div><div class="trk" role="img" aria-label="Before ${+e.before}, after ${+e.after}"><i style="left:${Math.min(a,b)}%;width:${Math.abs(a-b)}%"></i><em style="left:${a}%"></em><em style="left:${b}%"></em></div><div><span>Before ${+e.before}, after ${+e.after}</span></div></div>`}).join('')}
+function after(){const e=log.at(-1);e.after=+$('after').value;S.before=e.after;save();store.set('rounds',log);$('afterV').textContent=e.after;const p=e.after<7&&nextStep(),s=p?{...p,t:`Next in your plan: ${stepText(p).toLowerCase()}`}:suggestion(e);$('step').hidden=!s;if(s){$('step').textContent=s.t;$('step').onclick=()=>{if(p)use(s);else{S.size=s.size;S.mood=s.mood;sync()}start(start.vr)}}draw()}
+// ---------- rounds so far
+const pname=e=>KINDS[e.kind]?.name||ROOMS[e.room]?.name,psize=e=>(e.room=='call'?CSIZE:SIZE)[e.size];
+function draw(){$('hist').hidden=!log.length;if(!log.length)return;
+  $('log').innerHTML=log.slice(-8).reverse().map(e=>`<div class="rd"><b>${pname(e)}</b><span>${psize(e)}, ${MOOD[e.mood].toLowerCase()}, ${mmss(e.sec)}</span><strong>${+e.before} to ${+e.after}</strong></div>`).join('');
+  const l=log.slice(-12),n=l.length,f=l[0],z=l[n-1],avg=l.reduce((s,e)=>s+e.before-e.after,0)/n;
+  $('chartBox').hidden=n<2;$('trend').hidden=n<2;if(n<2)return;
+  const from=log.length>12?'twelve rounds ago':'the first time';
+  $('trend').textContent=(z.before<f.before?`You started at ${+f.before} ${from}, and at ${+z.before} last time.`:z.before==f.before?`You started at ${+z.before} last time, the same as ${from}.`:`You started at ${+z.before} last time, and at ${+f.before} ${from}. Ups and downs are normal.`)+(avg>=.5?` On average, you end a round about ${Math.round(avg)||1} lower than you start it.`:'');
+  const W=340,H=170,L=26,T=10,B=22,w=(W-L-6)/n,x=i=>L+w*(i+.5),y=v=>T+(10-v)*(H-T-B)/10;
+  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Nerves before and after each of your last ${n} rounds">`+[0,5,10].map(v=>`<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="gr"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('')
+   +`<text x="${x(0)}" y="${H-4}" text-anchor="middle">${log.length-n+1}</text><text x="${x(n-1)}" y="${H-4}" text-anchor="middle">${log.length}</text>`
+   +l.map((e,i)=>`<g class="pt" data-i="${i}" tabindex="0" role="img" aria-label="Round ${log.length-n+1+i}: before ${+e.before}, after ${+e.after}"><rect x="${L+w*i}" y="0" width="${w}" height="${H}"/><line x1="${x(i)}" x2="${x(i)}" y1="${y(e.before)}" y2="${y(e.after)}"/><circle class="be" cx="${x(i)}" cy="${y(e.before)}" r="7"/><circle class="af" cx="${x(i)}" cy="${y(e.after)}" r="4.5"/></g>`).join('')+'</svg>';
+  const read=i=>{const e=l[i];$('read').textContent=`Round ${log.length-n+1+i}: ${pname(e).toLowerCase()}, ${psize(e).toLowerCase()}, ${MOOD[e.mood].toLowerCase()}. Before ${+e.before}, after ${+e.after}.`;$('chart').querySelectorAll('.pt').forEach((g,k)=>g.classList.toggle('on',k==i))};
+  $('chart').querySelectorAll('.pt').forEach((g,i)=>{g.onpointerenter=g.onfocus=g.onclick=()=>read(i)});read(n-1)}
+
+// ---------- the real talk: a countdown and a few rounds that build up to it
+let talk=store.get('talk',null);const ORDER=Object.keys(MOOD);
+const day=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())},left=()=>Math.round((day(talk.date)-today())/864e5);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,nice=n=>{const d=today();d.setDate(d.getDate()+n);return n==0?'today':n==1?'tomorrow':d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
+function makePlan(){const T=S.room=='call'?S.size:Math.max(1,S.size),l=[],add=(size,mood,min)=>l.push({size,mood,min});
+  add(0,'warm',1);if(T>0)add(1,'warm',Math.min(2,S.min));if(T>1)add(T,'warm',S.min);add(T,'neutral',S.min);add(T,'restless',S.min);add(T,'neutral',S.min);return l}
+const stepText=s=>(talk.room!='call'&&!s.size?'Empty room':(talk.room=='call'?CSIZE[s.size]+(s.size?' people':''):SIZE[s.size])+', '+MOOD[s.mood].toLowerCase())+`, ${s.min} min`;
+const nextStep=()=>talk&&left()>=0?talk.steps[talk.done]||null:null;
+function plan(){const on=!!talk;$('plan').hidden=!on;$('talkAdd').hidden=on||!$('talkForm').hidden;if(!on)return;
+  const d=left(),n=talk.steps.length,s=nextStep(),rest=n-talk.done,spoke=log.length&&iso(new Date(log.at(-1).at))==iso(new Date()),lag=spoke&&d>rest?1:0,due=i=>Math.floor(lag+i*Math.max(1,d-lag)/rest);
+  $('planName').textContent=talk.name||'Your real talk';
+  $('planWhen').textContent=d<0?'Done':d==0?'Today':d==1?'Tomorrow':`${d} days to go`;
+  $('planNow').textContent=d<0?`It was on ${nice(d)}. You showed up, and that counts.`:!s?`All ${n} rounds done. Repeat any of them as often as you like.`:d==0?'One easy round to warm up, then go.':`Round ${talk.done+1} of ${n}, ${nice(due(0))}: ${stepText(s).toLowerCase()}.`;
+  $('planGo').textContent=d<0?'Plan another talk':d==0?'Set up a warm-up':s?'Set up this round':'Set up the full rehearsal';
+  $('planAll').hidden=d<0;$('planList').textContent='';talk.steps.forEach((t,i)=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('small');li.className=i<talk.done?'ok':i==talk.done?'now':'';a.textContent=stepText(t)+(i==n-1?' (full rehearsal)':'');b.textContent=i<talk.done?'Done':d<1?'':nice(due(i-talk.done));li.append(a,b);$('planList').append(li)})}
+function use(s){const room=S.room;Object.assign(S,{size:s.size,mood:s.mood,min:s.min});if(talk){S.room=talk.room;S.kind=talk.kind}save();sync();if(S.room!=room)open(S.room);else apply()}
+function counts(e){const s=nextStep();if(!s||e.room!=talk.room||(e.room=='call'&&e.kind!=talk.kind)||e.size<s.size||e.size&&ORDER.indexOf(e.mood)<ORDER.indexOf(s.mood)||e.sec<Math.min(30,s.min*30))return false;talk.done++;store.set('talk',talk);return true}
+function talkForm(show){$('talkForm').hidden=!show;$('talkAdd').hidden=show||!!talk;$('tDrop').hidden=!talk;if(show){$('tName').value=talk?.name||'';$('tDate').min=iso(today());$('tDate').value=talk&&left()>=0?talk.date:'';$('tNote').textContent='';$('tName').focus()}}
 
 // ---------- headset: notes, clock and buttons live on the lectern
 const desk={};{const c=desk.c=document.createElement('canvas');c.width=1024;c.height=640;desk.x=c.getContext('2d');desk.tex=new THREE.CanvasTexture(c);desk.tex.colorSpace=THREE.SRGBColorSpace;
@@ -182,13 +214,19 @@ $('topic').onclick=()=>{const l=TOPICS.filter(t=>t!=S.notes);if(S.notes.trim()&&
 for(const[id,k]of[['useMic','mic'],['useCam','cam']])$(id).onchange=async e=>{S[k]=e.target.checked;save();if(!S[k]){$('permNote').textContent='';closeDevices();makeTiles();return}const no=await devices();if(no.includes(k=='mic'?'microphone':'camera'))setTimeout(()=>{S[k]=false;e.target.checked=false;save()},2500);Mic.close() // allowing may reload the page, so the choice is kept until then
 };
 $('setup').onsubmit=e=>{e.preventDefault();start()};$('enterVR').onclick=()=>start(true);
+$('tShow').onclick=()=>talkForm(true);$('tDate').oninput=()=>$('tNote').textContent='';$('tCancel').onclick=()=>talkForm(false);$('planEdit').onclick=()=>{talkForm(true);$('talkForm').scrollIntoView({block:'center'})};
+$('tDrop').onclick=()=>{talk=null;store.set('talk',null);talkForm(false);plan();panelTop()};
+$('tSave').onclick=()=>{const v=$('tDate').value;if(!v||day(v)<today()){$('tNote').textContent=v?'Pick today or a later date.':'Pick the date of your talk first.';$('tDate').focus();return}
+  const goal={room:S.room,kind:S.kind,size:S.size,min:S.min},same=talk&&left()>=0&&JSON.stringify(goal)==JSON.stringify(talk.goal);talk={name:$('tName').value.trim(),date:v,room:S.room,kind:S.kind,goal,steps:same?talk.steps:makePlan(),done:same?talk.done:0};store.set('talk',talk);talkForm(false);plan();panelTop()};
+for(const id of['tName','tDate'])$(id).onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();$('tSave').click()}};
+$('planGo').onclick=()=>{const d=left();if(d<0){talk=null;store.set('talk',null);plan();talkForm(true);$('talkForm').scrollIntoView({block:'center'});return}use(d==0?{size:talk.room=='call'?0:1,mood:'warm',min:1}:nextStep()||talk.steps.at(-1));$('enter').focus({preventScroll:true});$('permNote').textContent='Ready. Everything below is set for this round.'};
 $('after').oninput=after;$('again').onclick=()=>start(start.vr);$('change').onclick=()=>{sync();R.crowd.setPhase('chat');setView('setup');panelTop()};
-$('wipe').onclick=e=>{if(e.target.dataset.sure){log=[];store.set('rounds',log);e.target.dataset.sure='';e.target.textContent='Clear my rounds';$('log').textContent='';log=[]}else{e.target.dataset.sure='1';e.target.textContent='Tap again to clear them all'}};
+$('wipe').onclick=e=>{if(e.target.dataset.sure){log=[];store.set('rounds',log);e.target.dataset.sure='';e.target.textContent='Clear my rounds';draw()}else{e.target.dataset.sure='1';e.target.textContent='Tap again to clear them all'}};
 $('bNotes').onclick=e=>{e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!='true');notes()};$('bMute').onclick=e=>{const m=Sound.on;Sound.mute(m);if(m)hush();e.target.setAttribute('aria-pressed',m)};
 $('bPause').onclick=pause;$('bBack').onclick=resume;$('bLeave').onclick=leave;$('bAsk').onclick=()=>ask();$('qdone').onclick=answered;$('bEnd').onclick=end;
 let drag=null;stage.addEventListener('pointerdown',e=>{if(e.target.closest('button,#card,#question,#breath'))return;drag=[e.clientX,e.clientY,look.tx,look.ty]});
 addEventListener('pointermove',e=>{if(!drag)return;look.tx=Math.max(-1.7,Math.min(1.7,drag[2]+(e.clientX-drag[0])*.0035));look.ty=Math.max(-.7,Math.min(.5,drag[3]+(e.clientY-drag[1])*.0035))});addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
 addEventListener('keydown',e=>{if(view!='live'||xr)return;const d={ArrowLeft:[.2,0],ArrowRight:[-.2,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(d){look.tx=Math.max(-1.7,Math.min(1.7,look.tx+d[0]));look.ty=Math.max(-.7,Math.min(.5,look.ty+d[1]))}if(e.key=='Escape')round?.state=='pause'?resume():pause()});
 window.claude?.use?.('tts').then(t=>tts=t).catch(()=>{});
-sync();size();open(S.room);R.crowd.setPhase('listen');
+sync();size();plan();draw();open(S.room);R.crowd.setPhase('listen');
 }
